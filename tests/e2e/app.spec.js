@@ -194,6 +194,34 @@ test('links both ways when dragged back, and the editor turns it one way again',
     .toContain('p1+p2>c1');
 });
 
+test('edits the link under the pointer even when the screen has not caught up yet', async ({ page }) => {
+  const box = await canvasBox(page);
+  const start = { x: box.x + box.width / 2, y: box.y + box.height - 70 };
+  await page.mouse.dblclick(start.x, start.y);
+  await page.keyboard.type('Support');
+  await page.keyboard.press('Enter');
+  const target = await screenPoint(page, C1);
+  await drag(page, start, target);
+  await expect(page.locator('main.workspace')).toHaveAttribute('data-edges', '2');
+
+  await page.mouse.move(target.x, target.y);
+  await page.mouse.down();
+  await page.mouse.move(target.x, target.y - 30, { steps: 4 });
+  await page.mouse.move(start.x, start.y, { steps: 12 });
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())));
+  const resumeFrames = await page.evaluateHandle(() => {
+    const frame = window.requestAnimationFrame;
+    window.requestAnimationFrame = () => 1;
+    return () => (window.requestAnimationFrame = frame);
+  });
+  await page.mouse.up();
+  await expect(page.locator('main.workspace')).toHaveAttribute('data-edges', '3');
+  await resumeFrames.evaluate((resume) => resume());
+
+  await page.mouse.dblclick((start.x + target.x) / 2, (start.y + target.y) / 2);
+  await expect(page.locator('#editor-title')).toHaveText('Link');
+});
+
 test('joins three, then four premises into one conclusion, and fans one premise out', async ({ page }) => {
   const box = await canvasBox(page);
   const target = await screenPoint(page, C1);
@@ -448,6 +476,93 @@ test('saves the map as a PNG', async ({ page }) => {
   await page.getByRole('button', { name: 'Save as PNG' }).click();
   expect((await download).suggestedFilename()).toBe('argument-map.png');
   await expect(page.locator('.toast')).toHaveText('PNG saved');
+});
+
+test('saves an opaque PNG at twice the size, with no holes behind the labels in the dark theme', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.reload();
+  await expect(page.locator('main.workspace')).toHaveAttribute('data-nodes', '3');
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Share' }).click();
+  await page.getByRole('button', { name: 'Save as PNG' }).click();
+  const bytes = (await readFile(await (await download).path())).toString('base64');
+  const image = await page.evaluate(async (data) => {
+    const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(data), (char) => char.charCodeAt(0))]));
+    const ctx = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d');
+    ctx.drawImage(bitmap, 0, 0);
+    const pixels = ctx.getImageData(0, 0, bitmap.width, bitmap.height).data;
+    let seeThrough = 0;
+    for (let i = 3; i < pixels.length; i += 4) if (pixels[i] < 255) seeThrough++;
+    return { width: bitmap.width, seeThrough, corner: [...pixels.slice(0, 4)] };
+  }, bytes);
+  expect(image.width).toBe((500 + 48 * 2) * 2);
+  expect(image.seeThrough).toBe(0);
+  expect(image.corner).toEqual([0, 0, 0, 255]);
+});
+
+test('embeds the fonts an SVG needs, Vietnamese letters included, and loads them on screen', async ({ page }) => {
+  const map = [
+    { id: 'a', text: 'Khách mua chọn vé', x: -150, y: 0, lineType: 'solid' },
+    { id: 'b', text: 'Hạch toán nội bộ', x: 150, y: 0, lineType: 'solid' },
+    { id: 'e', type: 'dự kiến gửi email', from: ['a'], to: 'b' }
+  ];
+  await page.evaluate(([key, value]) => localStorage.setItem(key, value), [KEY, JSON.stringify(map)]);
+  await page.reload();
+  await expect(page.locator('main.workspace')).toHaveAttribute('data-nodes', '2');
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        [...document.fonts]
+          .filter((face) => face.weight === '400' && /U\+1EA0/i.test(face.unicodeRange))
+          .map((face) => `${face.family} ${face.status}`)
+          .sort()
+      )
+    )
+    .toEqual(['Inter Display loaded', 'Newsreader loaded']);
+
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Share' }).click();
+  await page.getByRole('button', { name: 'Save as SVG' }).click();
+  const svg = await readFile(await (await download).path(), 'utf8');
+  const parsed = await page.evaluate((text) => {
+    const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
+    const css = doc.querySelector('defs > style')?.textContent ?? '';
+    return {
+      errors: doc.getElementsByTagName('parsererror').length,
+      faces: [
+        ...css.matchAll(
+          /@font-face\{font-family:"([^"]+)";font-style:(\w+);font-weight:(\d+);src:url\(data:font\/woff2;base64,[\w+/=]{100,}\) format\("woff2"\);unicode-range:([^}]+)\}/g
+        )
+      ].map(
+        ([, family, style, weight, range]) =>
+          `${family} ${style} ${weight} ${/U\+1EA0/i.test(range) ? 'vietnamese' : 'latin'}`
+      ),
+      texts: [...doc.querySelectorAll('text')].map((el) => el.textContent)
+    };
+  }, svg);
+  expect(parsed.errors).toBe(0);
+  expect(parsed.faces.sort()).toEqual([
+    'Inter Display normal 400 latin',
+    'Inter Display normal 400 vietnamese',
+    'Newsreader italic 400 latin',
+    'Newsreader italic 400 vietnamese'
+  ]);
+  expect(parsed.texts).toEqual(expect.arrayContaining(['Khách mua chọn vé', 'Hạch toán nội bộ', 'dự kiến gửi email']));
+});
+
+test('saves once when the save shortcut is held down', async ({ page }) => {
+  const names = [];
+  page.on('download', (download) => names.push(download.suggestedFilename()));
+  await page.keyboard.down('ControlOrMeta');
+  await page.keyboard.down('s');
+  await expect(page.locator('.toast')).toHaveText('SVG saved');
+  await page.keyboard.down('s');
+  await page.keyboard.up('s');
+  await page.keyboard.up('ControlOrMeta');
+  const png = page.waitForEvent('download');
+  await page.keyboard.press('ControlOrMeta+Shift+S');
+  await png;
+  expect(names).toEqual(['argument-map.svg', 'argument-map.png']);
 });
 
 test('saves the map as an SVG that parses and holds every idea', async ({ page }) => {

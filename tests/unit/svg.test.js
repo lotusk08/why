@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Graph } from '../../src/lib/reasons/graph.js';
-import { createSvgContext } from '../../src/lib/reasons/svg.js';
-import { renderToSvg } from '../../src/lib/reasons/view.js';
+import { createSvgContext, escapeXml } from '../../src/lib/reasons/svg.js';
+import { mapFonts, pngScale, renderToSvg } from '../../src/lib/reasons/view.js';
 
 function fakeMeasure() {
   return {
@@ -81,6 +81,13 @@ describe('SVG context', () => {
     );
   });
 
+  it('drops characters that XML cannot hold', () => {
+    expect(escapeXml('a\u0000b\u0007c\u000bd\te\nf\ud800g\ufffeh😀')).toBe('abcd\te\nfgh😀');
+    const ctx = createSvgContext(fakeMeasure());
+    ctx.fillText('bell\u0007', 0, 0);
+    expect(String(ctx)).toContain('>bell</text>');
+  });
+
   it('paints cleared areas with the background, if there is one', () => {
     const plain = createSvgContext(fakeMeasure());
     plain.clearRect(0, 0, 10, 10);
@@ -126,5 +133,43 @@ describe('renderToSvg', () => {
 
   it('returns nothing for an empty map', () => {
     expect(renderToSvg(new Graph([]), theme, { measure: fakeMeasure() })).toBeNull();
+  });
+
+  it('carries embedded font rules in its own style sheet', () => {
+    const graph = new Graph([{ id: 'a', text: 'A', x: 0, y: 0 }]);
+    const svg = renderToSvg(graph, theme, { measure: fakeMeasure(), style: '@font-face{font-family:"X"}' });
+    expect(svg.markup).toContain(
+      '<title>Argument map</title><defs><style>@font-face{font-family:&quot;X&quot;}</style></defs>'
+    );
+    expect(renderToSvg(graph, theme, { measure: fakeMeasure() }).markup).not.toContain('<style>');
+  });
+});
+
+describe('mapFonts', () => {
+  it('lists each font with every character it has to draw', () => {
+    const graph = new Graph([
+      { id: 'a', text: 'Khách', x: 0, y: 0 },
+      { id: 'b', text: 'mua', x: 300, y: 0 },
+      { from: ['a'], to: 'b', type: 'dự kiến' }
+    ]);
+    const [node, label] = mapFonts(graph, theme);
+    expect(node.font).toBe('15px "Inter Display", sans-serif');
+    expect(label.font).toBe('italic 13px Newsreader, serif');
+    expect([...'Khách mua…'].every((char) => char === ' ' || node.text.includes(char))).toBe(true);
+    expect([...'dự kiến therefore objection ·'].every((char) => label.text.includes(char))).toBe(true);
+    expect(new Set(node.text).size).toBe(node.text.length);
+  });
+});
+
+describe('pngScale', () => {
+  it('keeps twice the size for a map that fits', () => {
+    expect(pngScale(1212, 700)).toBe(2);
+  });
+
+  it('shrinks a big map to stay inside canvas limits', () => {
+    const area = pngScale(6000, 4000);
+    expect(6000 * area * 4000 * area).toBeLessThanOrEqual(4096 * 4096 + 1);
+    const wide = pngScale(40000, 300);
+    expect(40000 * wide).toBeLessThanOrEqual(16384);
   });
 });

@@ -3,6 +3,7 @@ import { loadMap, saveMap } from './storage.js';
 import { decodeHash, encodeMap, validateMap } from './share.js';
 import { downloadBlob } from './download.js';
 import { printSvg } from './print.js';
+import { embedFonts, loadFonts } from './reasons/fonts.js';
 import { DEFAULT_MAP } from './defaults.js';
 
 const initialMapState = {
@@ -31,6 +32,7 @@ export const ui = $state(initialUiState);
 let mapper = null;
 let saveTimer = null;
 let toastTimer = null;
+let exporting = false;
 
 function clearHash() {
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
@@ -46,6 +48,18 @@ function hasIdeas() {
   if (mapper && map.nodes) return true;
   toast('Add an idea first');
   return false;
+}
+
+async function exportAs(kind, task) {
+  if (exporting || !hasIdeas()) return;
+  exporting = true;
+  try {
+    await task();
+  } catch {
+    toast(`Could not save the ${kind}. Try again.`);
+  } finally {
+    exporting = false;
+  }
 }
 
 function toast(message) {
@@ -112,24 +126,32 @@ export const actions = {
   },
   openHelp: () => (ui.help = true),
   closeHelp: () => (ui.help = false),
-  async savePng() {
-    if (!hasIdeas()) return;
-    const blob = await mapper.toPNG();
-    if (!blob) {
-      toast('Too big for a PNG. Try SVG.');
-      return;
-    }
-    downloadBlob(blob, 'argument-map.png');
-    toast('PNG saved');
-  },
-  saveSvg() {
-    if (!hasIdeas()) return;
-    downloadBlob(new Blob([XML_PROLOG, mapper.toSVG().markup], { type: 'image/svg+xml' }), 'argument-map.svg');
-    toast('SVG saved');
-  },
-  savePdf() {
-    if (hasIdeas()) printSvg(mapper.toSVG());
-  },
+  savePng: () =>
+    exportAs('PNG', async () => {
+      const blob = await mapper.toPNG();
+      if (!blob) {
+        toast('Too big for a PNG. Try SVG.');
+        return;
+      }
+      downloadBlob(blob, 'argument-map.png');
+      toast('PNG saved');
+    }),
+  saveSvg: () =>
+    exportAs('SVG', async () => {
+      const fonts = mapper.fonts();
+      await loadFonts(fonts);
+      const style = await embedFonts(fonts);
+      downloadBlob(
+        new Blob([XML_PROLOG, mapper.toSVG({ style }).markup], { type: 'image/svg+xml' }),
+        'argument-map.svg'
+      );
+      toast('SVG saved');
+    }),
+  savePdf: () =>
+    exportAs('PDF', async () => {
+      await loadFonts(mapper.fonts());
+      printSvg(mapper.toSVG());
+    }),
   async share() {
     if (!mapper) return;
     const payload = await encodeMap(mapper.export());

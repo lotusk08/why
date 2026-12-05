@@ -3,7 +3,8 @@ import { NODE_MIN_HEIGHT, NODE_WIDTH, nodeColor, placeNode } from './element.js'
 import { attachInteraction } from './interaction.js';
 import { bounds, edgeHit, nodeContains } from './layout.js';
 import { easeOut, reducedMotion } from './motion.js';
-import { createView, labelFont, measureAll, nodeFont, readTheme, renderToBlob, renderToSvg } from './view.js';
+import { createView, mapFonts, measureAll, readTheme, renderToBlob, renderToSvg } from './view.js';
+import { loadFonts } from './fonts.js';
 
 const MIN_SCALE = 0.25;
 const MAX_SCALE = 4;
@@ -31,6 +32,8 @@ export function createMapper(container, options) {
   let linkFrom = null;
   let glide = 0;
   let heading = null;
+  let warmed = '';
+  let alive = true;
 
   function toWorld(clientX, clientY) {
     const rect = view.canvas.getBoundingClientRect();
@@ -46,6 +49,7 @@ export function createMapper(container, options) {
   }
 
   function hit(point) {
+    flush();
     const elements = graph.elements;
     const focused = graph.focused;
     graph.markPairs();
@@ -60,8 +64,24 @@ export function createMapper(container, options) {
   }
 
   function remeasure() {
+    if (!alive) return;
     graph.nodes.forEach((node) => (node.measured = null));
     requestDraw();
+  }
+
+  function warmFonts() {
+    const fonts = mapFonts(graph, theme);
+    const key = JSON.stringify(fonts);
+    if (key === warmed) return;
+    warmed = key;
+    loadFonts(fonts).then(remeasure);
+  }
+
+  function flush() {
+    if (!frame) return;
+    cancelAnimationFrame(frame);
+    frame = 0;
+    view.render(graph, camera, theme, linkPreview());
   }
 
   function requestDraw() {
@@ -97,6 +117,7 @@ export function createMapper(container, options) {
       history.future = [];
       onChange?.(next);
     }
+    warmFonts();
     publish();
     requestDraw();
   }
@@ -107,6 +128,7 @@ export function createMapper(container, options) {
     hovered = null;
     linkFrom = null;
     onChange?.(json);
+    warmFonts();
     publish();
     requestDraw();
   }
@@ -247,6 +269,7 @@ export function createMapper(container, options) {
     history.present = snapshot();
     hovered = null;
     linkFrom = null;
+    warmFonts();
     fit();
     fadeIn();
   }
@@ -496,12 +519,7 @@ export function createMapper(container, options) {
   });
   observer.observe(container);
 
-  if (document.fonts?.load) {
-    Promise.all([document.fonts.load(nodeFont(theme)), document.fonts.load(labelFont(theme))])
-      .then(remeasure)
-      .catch(() => {});
-    document.fonts.addEventListener?.('loadingdone', remeasure);
-  }
+  document.fonts?.addEventListener?.('loadingdone', remeasure);
 
   return {
     load,
@@ -556,9 +574,15 @@ export function createMapper(container, options) {
       theme = readTheme(container);
       requestDraw();
     },
-    toPNG: () => renderToBlob(new Graph(graph.export()), theme),
-    toSVG: () => renderToSvg(new Graph(graph.export()), theme),
+    fonts: () => mapFonts(graph, theme),
+    async toPNG() {
+      const copy = new Graph(graph.export());
+      await loadFonts(mapFonts(copy, theme));
+      return renderToBlob(copy, theme);
+    },
+    toSVG: (options) => renderToSvg(new Graph(graph.export()), theme, options),
     destroy() {
+      alive = false;
       stopGlide();
       detachInteraction();
       observer.disconnect();

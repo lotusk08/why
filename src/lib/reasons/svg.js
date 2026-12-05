@@ -5,8 +5,23 @@ function round(value) {
   return Math.round(value * 100) / 100;
 }
 
-function escapeXml(text) {
-  return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+function allowedInXml(code) {
+  return (
+    code === 0x9 ||
+    code === 0xa ||
+    code === 0xd ||
+    (code >= 0x20 && code < 0xd800) ||
+    (code > 0xdfff && code < 0xfffe) ||
+    code > 0xffff
+  );
+}
+
+export function escapeXml(text) {
+  let safe = '';
+  for (const char of String(text)) {
+    if (allowedInXml(char.codePointAt(0))) safe += char;
+  }
+  return safe.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
 function ascentAt(measure, text, baseline) {

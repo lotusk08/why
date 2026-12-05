@@ -1,12 +1,15 @@
 import { NODE_COLORS, NODE_MIN_HEIGHT, NODE_WIDTH, placeNode } from './element.js';
 import { arrowHead, boundaryPoint, bounds, routeEdge, wrapText } from './layout.js';
-import { createSvgContext } from './svg.js';
+import { createSvgContext, escapeXml } from './svg.js';
 
 const FONT_SIZE = 15;
 const LINE_HEIGHT = 1.35;
 const PADDING = 12;
 const RADIUS = 6;
 const LABEL_SIZE = 13;
+const PNG_SCALE = 2;
+const MAX_CANVAS_SIDE = 16384;
+const MAX_CANVAS_AREA = 4096 * 4096;
 
 const VARIABLES = {
   background: '--main-bg',
@@ -99,6 +102,17 @@ function measureNode(ctx, node, theme) {
 
 export function measureAll(ctx, graph, theme) {
   graph.nodes.forEach((node) => measureNode(ctx, node, theme));
+}
+
+function uniqueChars(texts) {
+  return [...new Set(texts.join(''))].join('');
+}
+
+export function mapFonts(graph, theme) {
+  return [
+    { font: nodeFont(theme), text: uniqueChars([...graph.nodes.map((node) => node.text), '…']) },
+    { font: labelFont(theme), text: uniqueChars([...graph.edges.map((edge) => edge.type), 'therefore objection · ']) }
+  ];
 }
 
 function edgeLabel(edge, graph) {
@@ -295,20 +309,32 @@ function framed(ctx, graph, theme, padding) {
   };
 }
 
-export function renderToBlob(graph, theme, { padding = 48, scale = 2 } = {}) {
+export function pngScale(width, height, preferred = PNG_SCALE) {
+  return Math.min(
+    preferred,
+    MAX_CANVAS_SIDE / width,
+    MAX_CANVAS_SIDE / height,
+    Math.sqrt(MAX_CANVAS_AREA / (width * height))
+  );
+}
+
+export function renderToBlob(graph, theme, { padding = 48, scale = PNG_SCALE } = {}) {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
   const frame = framed(ctx, graph, theme, padding);
   if (!frame) return Promise.resolve(null);
-  canvas.width = frame.width * scale;
-  canvas.height = frame.height * scale;
+  const k = pngScale(frame.width, frame.height, scale);
+  canvas.width = Math.max(1, Math.floor(frame.width * k));
+  canvas.height = Math.max(1, Math.floor(frame.height * k));
+  paint(ctx, graph, frame.camera, theme, k);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalCompositeOperation = 'destination-over';
   ctx.fillStyle = theme.background;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  paint(ctx, graph, frame.camera, theme, scale);
   return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
 }
 
-export function renderToSvg(graph, theme, { padding = 48, measure = null } = {}) {
+export function renderToSvg(graph, theme, { padding = 48, measure = null, style = '' } = {}) {
   const ctx = createSvgContext(measure ?? document.createElement('canvas').getContext('2d'), {
     background: theme.background
   });
@@ -321,6 +347,6 @@ export function renderToSvg(graph, theme, { padding = 48, measure = null } = {})
   return {
     width,
     height,
-    markup: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" xml:space="preserve"><title>Argument map</title>${ctx}</svg>`
+    markup: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" xml:space="preserve"><title>Argument map</title>${style ? `<defs><style>${escapeXml(style)}</style></defs>` : ''}${ctx}</svg>`
   };
 }

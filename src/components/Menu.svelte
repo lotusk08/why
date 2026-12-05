@@ -108,6 +108,7 @@
     const name = Object.keys(SHORTCUTS).find((n) => SHORTCUTS[n].key === key && SHORTCUTS[n].shift === event.shiftKey);
     if (!name) return;
     event.preventDefault();
+    if (event.repeat) return;
     open = null;
     actions[name]();
   }
