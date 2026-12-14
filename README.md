@@ -62,6 +62,20 @@ Commits follow [Conventional Commits](https://www.conventionalcommits.org): comm
 
 The build is static. `.gitlab-ci.yml` publishes `dist` to GitLab Pages from `main`; the GitHub Actions workflow runs the full QC on every push and pull request.
 
+## Use with Claude (MCP)
+
+`worker/` is a Cloudflare Worker that serves `dist` and a remote MCP server at `/mcp`, so Claude can lay out an argument and hand back a link that opens it here. Maps live in the browser, so the server never sees a saved map; it only makes and reads share links. GitLab Pages serves static files only, so the endpoint needs the Worker: `npm run build`, then `npx wrangler deploy` (`wrangler.jsonc`).
+
+1. In claude.ai or the Claude apps, go to **Customize › Connectors › Add custom connector**.
+2. URL: the Worker's address followed by `/mcp`. No authentication is needed.
+
+| Tool                | What it does                                                                               |
+| ------------------- | ------------------------------------------------------------------------------------------ |
+| `make_argument_map` | Lays out claims and arrows, reasons above what they bear on, and returns a link to the map |
+| `read_argument_map` | Reads a share link and returns its claims, arrows and a plain outline                      |
+
+To make the endpoint private, set a token: `npx wrangler secret put MCP_TOKEN`, then add it in the connector as **Authorization: Bearer** `<MCP_TOKEN>`.
+
 ## Credits
 
 Reasons.js by Dave Kinkead, University of Queensland (MIT). Icons from [Font Awesome Free](https://fontawesome.com/license/free) (CC BY 4.0). Inter Display and Newsreader under the SIL Open Font License.
