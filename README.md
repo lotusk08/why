@@ -60,14 +60,14 @@ Commits follow [Conventional Commits](https://www.conventionalcommits.org): comm
 
 ## Deploy
 
-The build is static. `.gitlab-ci.yml` publishes `dist` to GitLab Pages from `main`; the GitHub Actions workflow runs the full QC on every push and pull request.
+Every push to `main` builds and deploys the `why` Cloudflare Worker through Workers Builds; `wrangler.jsonc` sets the `/mcp` route and attaches why.stevehoang.com. `.gitlab-ci.yml` still publishes `dist` to GitLab Pages from `main`; the GitHub Actions workflow runs the full QC on every push and pull request.
 
 ## Use with Claude (MCP)
 
-`worker/` is a Cloudflare Worker that serves `dist` and a remote MCP server at `/mcp`, so Claude can lay out an argument and hand back a link that opens it here. Maps live in the browser, so the server never sees a saved map; it only makes and reads share links. GitLab Pages serves static files only, so the endpoint needs the Worker: `npm run build`, then `npx wrangler deploy` (`wrangler.jsonc`).
+`worker/` is a Cloudflare Worker that serves `dist` and a remote MCP server at `/mcp`, so Claude can lay out an argument and hand back a link that opens it here. Maps live in the browser, so the server never sees a saved map; it only makes and reads share links. The endpoint needs the Worker, which serves the app at why.stevehoang.com.
 
 1. In claude.ai or the Claude apps, go to **Customize › Connectors › Add custom connector**.
-2. URL: the Worker's address followed by `/mcp`. No authentication is needed.
+2. URL: `https://why.stevehoang.com/mcp`. No authentication is needed.
 
 | Tool                | What it does                                                                               |
 | ------------------- | ------------------------------------------------------------------------------------------ |
