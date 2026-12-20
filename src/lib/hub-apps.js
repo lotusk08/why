@@ -5,7 +5,7 @@
  * switch, so IO stays the one shell and every app it opened stays loaded. The same file lives in
  * each app; IO's docs/HUB.md describes the contract.
  */
-export const HUB_ORIGIN = 'https://io.stevehoang.com';
+const HUB_ORIGIN = 'https://io.stevehoang.com';
 
 export const HUB_APPS = [
   { id: 'io', name: 'IO', note: 'Home and records', href: HUB_ORIGIN + '/' },
@@ -56,21 +56,38 @@ export function readEmbed(self, loc = location, store = globalThis.sessionStorag
   return held && inFrame();
 }
 
+/** @type {Map<string, boolean>} */
 const embeds = new Map();
 
-/** Whether this app is open inside IO. */
-export function isEmbedded(self) {
+/**
+ * Whether this app is open inside IO.
+ * @param {string} self
+ * @returns {boolean}
+ */
+function isEmbedded(self) {
   if (typeof window === 'undefined') return false;
-  if (!embeds.has(self)) embeds.set(self, readEmbed(self));
-  return embeds.get(self);
+  let held = embeds.get(self);
+  if (held === undefined) {
+    held = readEmbed(self);
+    embeds.set(self, held);
+  }
+  return held;
 }
 
-/** Sends a message to IO, only to IO's own origin. */
-export function tellIo(data) {
+/**
+ * Sends a message to IO, only to IO's own origin.
+ * @param {unknown} data
+ */
+function tellIo(data) {
   window.parent.postMessage(data, HUB_ORIGIN);
 }
 
-/** Opens `app`: IO switches when this app is inside IO; otherwise this tab goes there. */
+/**
+ * Opens `app`: IO switches when this app is inside IO; otherwise this tab goes there.
+ * @param {string} self
+ * @param {string} id
+ * @param {(href: string) => void} [assign]
+ */
 export function openApp(self, id, assign = (href) => location.assign(href)) {
   const app = HUB_APPS.find((item) => item.id === id);
   if (!app || app.id === self) return;
@@ -78,8 +95,11 @@ export function openApp(self, id, assign = (href) => location.assign(href)) {
   else assign(app.href);
 }
 
-/** Tells IO this app has drawn. */
-export function announceReady(self) {
+/**
+ * Tells IO this app has drawn.
+ * @param {string} self
+ */
+function announceReady(self) {
   if (isEmbedded(self)) tellIo({ type: 'hub:ready' });
 }
 
@@ -104,9 +124,19 @@ button.open:focus-visible,.list button:focus-visible{outline:2px solid var(--hub
 `;
 
 /** @type {typeof HTMLElement} */
-const Element_ = typeof HTMLElement === 'undefined' ? /** @type {any} */ (class {}) : HTMLElement;
+const Base = typeof HTMLElement === 'undefined' ? /** @type {any} */ (class {}) : HTMLElement;
 
-export class HubApps extends Element_ {
+export class HubApps extends Base {
+  /** @type {HTMLButtonElement | null} */
+  button = null;
+  /** @type {HTMLDivElement | null} */
+  list = null;
+
+  /** @param {PointerEvent} event */
+  away = (event) => {
+    if (!event.composedPath().includes(this)) this.close();
+  };
+
   connectedCallback() {
     if (this.shadowRoot) return;
     const self = this.getAttribute('self') ?? '';
@@ -156,40 +186,45 @@ export class HubApps extends Element_ {
     this.list = list;
     button.addEventListener('click', () => (list.hidden ? this.show() : this.close()));
     list.addEventListener('keydown', (event) => this.onKey(event));
-    this.away = (event) => {
-      if (!event.composedPath().includes(this)) this.close();
-    };
   }
 
   show() {
-    const rect = this.button.getBoundingClientRect();
-    this.list.hidden = false;
-    const width = this.list.offsetWidth;
-    const height = this.list.offsetHeight;
+    const { button, list } = this;
+    if (!button || !list) return;
+    const rect = button.getBoundingClientRect();
+    list.hidden = false;
+    const width = list.offsetWidth;
+    const height = list.offsetHeight;
     const below = innerHeight - rect.bottom;
     const top = below >= height + 8 || below >= rect.top ? rect.bottom + 6 : rect.top - height - 6;
-    this.list.style.top = `${Math.max(8, Math.round(top))}px`;
-    this.list.style.left = `${Math.round(Math.min(Math.max(8, rect.left), innerWidth - width - 8))}px`;
-    this.button.setAttribute('aria-expanded', 'true');
-    /** @type {HTMLButtonElement | null} */ (this.list.querySelector('button:not([aria-current])'))?.focus();
+    list.style.top = `${Math.max(8, Math.round(top))}px`;
+    list.style.left = `${Math.round(Math.min(Math.max(8, rect.left), innerWidth - width - 8))}px`;
+    button.setAttribute('aria-expanded', 'true');
+    /** @type {HTMLButtonElement | null} */
+    const first = list.querySelector('button:not([aria-current])');
+    first?.focus();
     document.addEventListener('pointerdown', this.away, true);
   }
 
   close() {
-    if (!this.list || this.list.hidden) return;
-    this.list.hidden = true;
-    this.button.setAttribute('aria-expanded', 'false');
+    const { button, list } = this;
+    if (!button || !list || list.hidden) return;
+    list.hidden = true;
+    button.setAttribute('aria-expanded', 'false');
     document.removeEventListener('pointerdown', this.away, true);
   }
 
+  /** @param {KeyboardEvent} event */
   onKey(event) {
-    const items = [...this.list.querySelectorAll('button')];
-    const at = items.indexOf(/** @type {HTMLButtonElement} */ (this.shadowRoot?.activeElement));
+    const { button, list } = this;
+    if (!button || !list) return;
+    const items = [...list.querySelectorAll('button')];
+    const at = items.findIndex((item) => item === this.shadowRoot?.activeElement);
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
       this.close();
-      this.button.focus();
+      button.focus();
     } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
       const step = event.key === 'ArrowDown' ? 1 : -1;
@@ -204,7 +239,10 @@ export class HubApps extends Element_ {
   }
 }
 
-/** Defines <hub-apps> once and tells IO when the page has drawn. */
+/**
+ * Defines <hub-apps> once and tells IO when the page has drawn.
+ * @param {string} self
+ */
 export function installHub(self) {
   if (typeof window === 'undefined') return;
   if (!customElements.get('hub-apps')) customElements.define('hub-apps', HubApps);
