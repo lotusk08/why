@@ -8,7 +8,7 @@ function memory() {
 
 describe('the apps around IO', () => {
   it('lists IO and the five apps, plan and write signing in through IO', () => {
-    expect(HUB_APPS.map((a) => a.id)).toEqual(['io', 'plan', 'write', 'think', 'why', 'thing']);
+    expect(HUB_APPS.map((a) => a.id)).toEqual(['io', 'plan', 'write', 'think', 'why', 'thing', 'books']);
     expect(HUB_APPS.find((a) => a.id === 'write').href).toBe('https://io.stevehoang.com/hub/open/write');
   });
 
