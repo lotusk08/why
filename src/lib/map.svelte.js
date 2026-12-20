@@ -2,6 +2,7 @@ import { createMapper } from './reasons/index.js';
 import { loadMap, saveMap } from './storage.js';
 import { decodeHash, encodeMap, validateMap } from './share.js';
 import { downloadBlob } from './download.js';
+import { saveToIo, today } from './io.js';
 import { printSvg } from './print.js';
 import { embedFonts, loadFonts } from './reasons/fonts.js';
 import { DEFAULT_MAP } from './defaults.js';
@@ -152,6 +153,13 @@ export const actions = {
       await loadFonts(mapper.fonts());
       printSvg(mapper.toSVG());
     }),
+  saveIo() {
+    if (!mapper) return;
+    const text = JSON.stringify(mapper.export(), null, 2);
+    if (!saveToIo('why', { name: `argument-map-${today()}.json`, mime: 'application/json', text })) {
+      toast('Allow pop-ups for why to save to IO.');
+    }
+  },
   async share() {
     if (!mapper) return;
     const payload = await encodeMap(mapper.export());

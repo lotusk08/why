@@ -88,9 +88,7 @@
 
     <div class="dialog-body">
       <textarea
-        class="field"
-        class:idea={isNode}
-        class:objection={isNode && lineType === 'dashed'}
+        class={['field', { idea: isNode, objection: isNode && lineType === 'dashed' }]}
         style:--tint={isNode && color ? `var(--node-${color})` : null}
         bind:this={textarea}
         bind:value={text}
@@ -103,10 +101,10 @@
         <div class="options">
           <div class="kind" role="radiogroup" aria-label="Kind of idea">
             <button
+              class={{ active: lineType === 'solid' }}
               type="button"
               role="radio"
               aria-checked={lineType === 'solid'}
-              class:active={lineType === 'solid'}
               onclick={() => (lineType = 'solid')}
             >
               Premise
@@ -115,8 +113,7 @@
               type="button"
               role="radio"
               aria-checked={lineType === 'dashed'}
-              class="objection"
-              class:active={lineType === 'dashed'}
+              class={['objection', { active: lineType === 'dashed' }]}
               onclick={() => (lineType = 'dashed')}
             >
               Objection
@@ -127,13 +124,11 @@
               <button
                 type="button"
                 role="radio"
-                class="swatch"
+                class={['swatch', { active: color === name, none: !name }]}
                 style:--swatch={name ? `var(--node-${name})` : null}
                 aria-checked={color === name}
                 aria-label={name ? name[0].toUpperCase() + name.slice(1) : 'No colour'}
                 title={name ? name[0].toUpperCase() + name.slice(1) : 'No colour'}
-                class:active={color === name}
-                class:none={!name}
                 onclick={() => (color = name)}
               ></button>
             {/each}
@@ -155,28 +150,28 @@
         {#if directional}
           <div class="kind stack" role="radiogroup" aria-label="Direction">
             <button
+              class={{ active: direction === 'forward' }}
               type="button"
               role="radio"
               aria-checked={direction === 'forward'}
-              class:active={direction === 'forward'}
               onclick={() => (direction = 'forward')}
             >
               {short(editing.from)} → {short(editing.to)}
             </button>
             <button
+              class={{ active: direction === 'backward' }}
               type="button"
               role="radio"
               aria-checked={direction === 'backward'}
-              class:active={direction === 'backward'}
               onclick={() => (direction = 'backward')}
             >
               {short(editing.to)} → {short(editing.from)}
             </button>
             <button
+              class={{ active: direction === 'both' }}
               type="button"
               role="radio"
               aria-checked={direction === 'both'}
-              class:active={direction === 'both'}
               onclick={() => (direction = 'both')}
             >
               Both ways

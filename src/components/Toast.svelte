@@ -2,7 +2,7 @@
   import { ui } from '../lib/map.svelte.js';
 </script>
 
-<div class="toast" role="status" aria-live="polite" class:shown={ui.toast}>
+<div class={['toast', { shown: ui.toast }]} role="status" aria-live="polite">
   {ui.toast}
 </div>
 

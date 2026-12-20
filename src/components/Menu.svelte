@@ -27,7 +27,8 @@
       { icon: 'pdf', label: 'PDF', name: 'Save as PDF', action: 'savePdf' },
       { icon: 'vector', label: 'SVG', name: 'Save as SVG', action: 'saveSvg' },
       { icon: 'image', label: 'PNG', name: 'Save as PNG', action: 'savePng' },
-      { icon: 'link', label: 'Link', name: 'Copy link', action: 'share' }
+      { icon: 'link', label: 'Link', name: 'Copy link', action: 'share' },
+      { icon: 'io', label: 'IO', name: "Save to IO's shared files", action: 'saveIo' }
     ]
   });
 
@@ -129,7 +130,7 @@
     >
       <Icon name={icon} />
     </button>
-    <div class="sheet" id="menu-{name}" class:shown={open === name}>
+    <div class={['sheet', { shown: open === name }]} id="menu-{name}">
       {#each sheets[name] as item (item.label)}
         <button
           type="button"
@@ -181,7 +182,7 @@
     </button>
   </div>
 
-  <div class="tips" id="menu-tips" role="tooltip" class:shown={tips && !open}>
+  <div class={['tips', { shown: tips && !open }]} id="menu-tips" role="tooltip">
     <ul>
       <li>Double-click empty space to add an idea.</li>
       <li>Double-click an idea or a link to edit or colour it.</li>
