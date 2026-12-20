@@ -148,6 +148,7 @@
 
 <nav class="menu" aria-label="Menu">
   <div class="actions" role="toolbar" aria-label="Map actions" tabindex="-1" bind:this={toolbar} onkeydown={onMenuKey}>
+    <hub-apps self="why" class="hub"></hub-apps>
     {#if map.canUndo}
       <button type="button" class="item" title="Undo (⌘Z)" aria-label="Undo" onclick={actions.undo} transition:reveal>
         <Icon name="undo" />
@@ -222,6 +223,12 @@
 
   .actions > :not(:last-child) {
     margin-right: 12px;
+  }
+
+  .hub {
+    --hub-size: 36px;
+    --hub-radius: 6px;
+    color: var(--site-btn-color);
   }
 
   .item {
