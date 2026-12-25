@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import worker from '../../worker/index.js';
+import worker, { PlanMcp } from '../../worker/index.js';
 import { buildElements, describeElements, layout } from '../../worker/argument.js';
 import { decodeHash } from '../../src/lib/share.js';
 
@@ -118,5 +118,28 @@ describe('layout', () => {
       { id: 'e', type: '', from: ['a'], to: 'b' }
     ]);
     expect(described.outline).toEqual(['A —→ B']);
+  });
+});
+
+describe('plan binding', () => {
+  it('reaches the tools without a key, even after keys are made', async () => {
+    const ask = (body, scope) =>
+      PlanMcp.fetch(
+        new Request('https://why.stevehoang.com/mcp', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', ...(scope ? { 'x-plan-scope': scope } : {}) },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 1, ...body })
+        })
+      ).then((r) => r.json());
+    for (const scope of ['read', 'write', undefined]) {
+      const list = await ask({ method: 'tools/list' }, scope);
+      expect(list.result.tools.map((t) => t.name)).toEqual(['make_argument_map', 'read_argument_map']);
+    }
+    const made = await ask(
+      { method: 'tools/call', params: { name: 'make_argument_map', arguments: argument } },
+      'read'
+    );
+    expect(made.result.isError).toBeFalsy();
+    expect(made.result.content[0].text).toContain('https://why.stevehoang.com/');
   });
 });

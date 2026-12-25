@@ -76,6 +76,8 @@ Every push to `main` builds and deploys the `why` Cloudflare Worker through Work
 
 To make the endpoint private, set a token: `npx wrangler secret put MCP_TOKEN`, then add it in the connector as **Authorization: Bearer** `<MCP_TOKEN>`.
 
+plan's MCP (plan.stevehoang.com/mcp) offers these tools too, so an AI connected to plan can make and read argument maps without its own why connection. plan reaches them through a service binding to the `PlanMcp` entrypoint in `worker/index.js`, which nothing outside the Cloudflare account can call, so it needs no key here.
+
 ## Credits
 
 Reasons.js by Dave Kinkead, University of Queensland (MIT). Icons from [Font Awesome Free](https://fontawesome.com/license/free) (CC BY 4.0). Inter Display and Newsreader under the SIL Open Font License.
