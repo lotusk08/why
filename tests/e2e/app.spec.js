@@ -384,6 +384,8 @@ test('reaches the menu with F6 and moves through it with the arrow keys', async 
   await expect(page.getByRole('button', { name: 'Save as SVG' })).toBeFocused();
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('ArrowUp');
+  await expect(page.getByRole('button', { name: "Save to IO's shared files" })).toBeFocused();
+  await page.keyboard.press('ArrowUp');
   await expect(page.getByRole('button', { name: 'Copy link' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: 'Copy link' })).toBeHidden();
