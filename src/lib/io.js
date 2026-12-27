@@ -1,5 +1,7 @@
 const IO = 'https://io.stevehoang.com';
 
+let waiting = null;
+
 export function fileName(text, fallback, ext) {
   const title = /^title:\s*(.+)$/m.exec(text)?.[1] ?? /^#\s+(.+)$/m.exec(text)?.[1] ?? fallback;
   const slug = title
@@ -21,10 +23,14 @@ export function saveToIo(app, file) {
     if (event.data?.type === 'io-ready') win.postMessage({ type: 'io-save', ...file }, IO);
     if (event.data?.type === 'io-saved') window.removeEventListener('message', listen);
   };
+  if (waiting) window.removeEventListener('message', waiting);
+  waiting = listen;
   window.addEventListener('message', listen);
   return true;
 }
 
 export function today() {
-  return new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }

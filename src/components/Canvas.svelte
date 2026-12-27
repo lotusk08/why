@@ -8,8 +8,8 @@
   onMount(() => {
     let cleanup = null;
     let cancelled = false;
-    initialMap().then((elements) => {
-      if (!cancelled) cleanup = mountMap(container, elements);
+    initialMap().then((start) => {
+      if (!cancelled) cleanup = mountMap(container, start);
     });
     return () => {
       cancelled = true;

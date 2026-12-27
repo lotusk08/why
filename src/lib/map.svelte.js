@@ -32,6 +32,7 @@ export const ui = $state(initialUiState);
 
 let mapper = null;
 let saveTimer = null;
+let unsaved = null;
 let toastTimer = null;
 let exporting = false;
 
@@ -39,9 +40,16 @@ function clearHash() {
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
 }
 
-function persist(json) {
+function flush() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => saveMap(json), 250);
+  if (unsaved !== null) saveMap(unsaved);
+  unsaved = null;
+}
+
+function persist(json) {
+  unsaved = json;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(flush, 250);
   clearHash();
 }
 
@@ -71,14 +79,30 @@ function toast(message) {
 
 export async function initialMap() {
   const shared = await decodeHash(location.hash);
-  if (shared) {
+  const own = validateMap(loadMap());
+  if (shared && !own?.length) {
     saveMap(JSON.stringify(shared));
-    return shared;
+    return { elements: shared, shared: null };
   }
-  return validateMap(loadMap()) ?? DEFAULT_MAP;
+  return { elements: own ?? DEFAULT_MAP, shared };
 }
 
-export function mountMap(container, elements) {
+function openShared(elements) {
+  if (mapper.open(elements)) toast('Shared map opened. Undo brings your map back.');
+}
+
+async function onHashChange() {
+  const shared = await decodeHash(location.hash);
+  if (!shared || !mapper) return;
+  if (ui.editing) actions.cancelEdit();
+  openShared(shared);
+}
+
+function onHidden() {
+  if (document.visibilityState === 'hidden') flush();
+}
+
+export function mountMap(container, { elements, shared }) {
   mapper = createMapper(container, {
     blocked: () => Boolean(ui.editing || ui.help),
     onState: (state) => Object.assign(map, state),
@@ -99,8 +123,16 @@ export function mountMap(container, elements) {
     }
   });
   mapper.load(elements);
+  if (shared) openShared(shared);
   map.ready = true;
+  window.addEventListener('hashchange', onHashChange);
+  window.addEventListener('pagehide', flush);
+  document.addEventListener('visibilitychange', onHidden);
   return () => {
+    window.removeEventListener('hashchange', onHashChange);
+    window.removeEventListener('pagehide', flush);
+    document.removeEventListener('visibilitychange', onHidden);
+    flush();
     mapper?.destroy();
     mapper = null;
     map.ready = false;

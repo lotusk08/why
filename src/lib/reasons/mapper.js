@@ -274,6 +274,25 @@ export function createMapper(container, options) {
     fadeIn();
   }
 
+  function open(elements) {
+    const before = history.present;
+    graph = new Graph(elements);
+    history.present = snapshot();
+    const changed = history.present !== before;
+    if (changed) {
+      history.past.push(before);
+      if (history.past.length > HISTORY_LIMIT) history.past.shift();
+      history.future = [];
+    }
+    hovered = null;
+    linkFrom = null;
+    warmFonts();
+    publish();
+    fit();
+    fadeIn();
+    return changed;
+  }
+
   function reveal(el) {
     const point = el?.kind === 'node' ? el : el?.center;
     if (!point) return;
@@ -523,6 +542,7 @@ export function createMapper(container, options) {
 
   return {
     load,
+    open,
     undo,
     redo,
     fit: ctl.fit,

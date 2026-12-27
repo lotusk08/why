@@ -629,6 +629,45 @@ test('copies a share link that reopens the same map elsewhere', async ({ page, c
   await fresh.close();
 });
 
+const LINKED = [
+  { id: 'a', text: 'Linked premise', x: 0, y: -100 },
+  { id: 'b', text: 'Linked conclusion', x: 0, y: 100 }
+];
+const LINK = `#${encodeURIComponent(JSON.stringify(LINKED))}`;
+
+test('keeps your own map when a shared link opens over it', async ({ page }) => {
+  const mine = await saved(page);
+  await page.goto('about:blank');
+  await page.goto(`/${LINK}`);
+  await expect.poll(() => counts(page)).toEqual({ nodes: 2, edges: 0 });
+  await expect(page.locator('.toast')).toHaveText('Shared map opened. Undo brings your map back.');
+  expect(await saved(page)).toEqual(mine);
+
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => counts(page)).toEqual({ nodes: 3, edges: 1 });
+  expect(await texts(page)).toEqual(['Premise 1', 'Premise 2', 'Conclusion']);
+});
+
+test('opens a link in a tab that already shows a map', async ({ page }) => {
+  await page.evaluate((hash) => (location.hash = hash), LINK);
+  await expect.poll(() => counts(page)).toEqual({ nodes: 2, edges: 0 });
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => counts(page)).toEqual({ nodes: 3, edges: 1 });
+});
+
+test('saves an edit made just before the page closes', async ({ page }) => {
+  const box = await canvasBox(page);
+  await page.mouse.dblclick(box.x + 90, box.y + 70);
+  await page.keyboard.type('Last words');
+  const kept = await page.evaluate((key) => {
+    const field = document.activeElement;
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    window.dispatchEvent(new Event('pagehide'));
+    return localStorage.getItem(key);
+  }, KEY);
+  expect(kept).toContain('Last words');
+});
+
 test('opens legacy links and migrates legacy storage', async ({ page, browser }) => {
   const legacy = [
     { id: 'a', text: 'Old premise', x: 100, y: 100 },
